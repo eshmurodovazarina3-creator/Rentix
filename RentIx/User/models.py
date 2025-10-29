@@ -1,40 +1,40 @@
 from django.db import models
+from django.core.validators import RegexValidator
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 
-Model = [
-    'Chevrolet Cobalt', 
-    'Chevrolet Damas', 
-    'Chevrolet Tracker',
-    'Chevrolet Onix', 
-    'Chevrolet Labo' ,
-    'Chevrolet Lacetti', 
-    'KIA Sonet' ,
-    'BYD Song Plus Champion', 
-    'BYD Chazor', 
-    'Chery Tiggo',
-    'Chery Tiggo'
+MODEL = [
+    ("chevrolet_cobalt", "Chevrolet Cobalt"),
+    ("chevrolet_damas", "Chevrolet Damas"),
+    ("chevrolet_tracker", "Chevrolet Tracker"),
+    ("chevrolet_onix", "Chevrolet Onix"),
+    ("chevrolet_labo", "Chevrolet Labo"),
+    ("chevrolet_lacetti", "Chevrolet Lacetti"),
+    ("kia_sonet", "KIA Sonet"),
+    ("byd_song_plus_champion", "BYD Song Plus Champion"),
+    ("byd_chazor", "BYD Chazor"),
+    ("chery_tiggo", "Chery Tiggo"),
 ]
 
-Color = [
-    'White',
-    'Smoky' ,
-    'Dark Gray' ,
-    'Silver' ,
-    'Pearl‑Gray' ,
-    'Black', 
-    'Pearl‑Brown',
-    'Burnt Coconut' ,
-    'Glossy Gray' ,
-    'Dark Turquoise'
+COLOR = [
+    ("white", "White"),
+    ("smoky", "Smoky"),
+    ("dark_gray", "Dark Gray"),
+    ("silver", "Silver"),
+    ("pearl_gray", "Pearl-Gray"),
+    ("black", "Black"),
+    ("pearl_brown", "Pearl-Brown"),
+    ("burnt_coconut", "Burnt Coconut"),
+    ("glossy_gray", "Glossy Gray"),
+    ("dark_turquoise", "Dark Turquoise"),
 ]
 
-Status_car = [
-    'Budget',
-    'Premium',
-    'Crossovers',
-    'SUVs',
-    'Minivans',
-    'Pickup trucks'
+STATUS_CAR = [
+    ("budget", "Budget"),
+    ("premium", "Premium"),
+    ("crossovers", "Crossovers"),
+    ("suvs", "SUVs"),
+    ("minivans", "Minivans"),
+    ("pickup_trucks", "Pickup trucks"),
 ]
 
 USER_ROLES = [
@@ -44,10 +44,10 @@ USER_ROLES = [
     ("user", "User"),
 ]
 
-Status = [
-    'active',
-    'pending',
-    'busy'
+STATUS = [
+    ("active", "Active"),
+    ("pending", "Pending"),
+    ("busy", "Busy"),
 ]
 
 class UserManager(BaseUserManager):
@@ -139,7 +139,7 @@ class Company(models.Model):
     name = models.CharField(max_length=500)
     created_at = models.DateField(auto_now=True)
     owner = models.ForeignKey(
-        'users.User',
+        'User.User',
         on_delete=models.CASCADE,
         limit_choices_to={"role":'admin'},
         related_name="owned_companies",
@@ -159,7 +159,11 @@ class Company(models.Model):
 
 
 class User(AbstractUser):
-    phone = models.CharField(max_length=200, unique=True)
+    phone_regex = RegexValidator(
+        regex=r'^\+?\d{9,15}$',
+        message="Telefon raqamini +9989XXXXXXXX kabi kiriting!"
+    )
+    phone = models.CharField(validators=[phone_regex],max_length=200, unique=True)
     telegram_id = models.BigIntegerField(unique= True, null=True, blank=True)
     full_name = models.TextField()
     age = models.IntegerField()
@@ -178,6 +182,22 @@ class User(AbstractUser):
         help_text="Foydalanuvchining ishlaydigan kompaniyasi(adminga ishora qiladi)"
     )
     role = models.CharField(max_length=20, choices=USER_ROLES, default='user')
+    code = models.CharField(max_length=10, null=True, blank=True, help_text="So‘nggi yuborilgan OTP kodi")
+    is_phone_verified = models.BooleanField(default=False, help_text="Telefon raqami SMS orqali tasdiqlangan")
+    groups = models.ManyToManyField(
+        'auth.Group',
+        related_name='custom_user_set',
+        blank=True,
+        help_text='The groups this user belongs to.',
+        verbose_name='groups'
+    )
+    user_permissions = models.ManyToManyField(
+        'auth.Permission',
+        related_name='custom_user_permissions_set',
+        blank=True,
+        help_text='Specific permissions for this user.',
+        verbose_name='user permissions'
+    )
     objects = UserManager()
     REQUIRED_FIELDS = []
 
@@ -192,11 +212,49 @@ class User(AbstractUser):
     def __str__(self):
         return self.full_name or self.username or f"tg:{self.telegram_id} - {self.tg_nick}"
     
-    
 
+class ValidatedCode(models.Model):
+    """
+    Ushbu model foydalanuvchiga yuborilgan SMS kodni saqlaydi.
+    Kodni kiritishlar sonini va validatsiya holatini kuzatadi.
+    """
+    phone_regex = RegexValidator(
+        regex=r'^\+?\d{9,15}$',
+        message="Telefon raqamini +9989XXXXXXXX kabi kiriting!"
+    )
+    phone = models.CharField(validators=[phone_regex], max_length=15, unique=True)
+    code = models.CharField(max_length=9, blank=True, null=True)
+    count = models.IntegerField(default=0, help_text='Kodni kiritishlar soni:')
+    validated = models.BooleanField(default=False, help_text="Shaxsiy kabinetingizni yaratishingiz mumkin!")
+
+    def __str__(self):
+        return f"{self.phone} - {'✅' if self.validated else '❌'}"
+
+
+class Verification(models.Model):
+    """
+    SMS orqali yuborilgan tasdiqlash kodi.
+    Foydalanuvchi ro‘yxatdan o‘tishda yoki telefon raqamini almashtirganda ishlatiladi.
+    """
+    STATUS = (
+        ('send', 'send'),
+        ('confirmed', 'confirmed'),
+    )
+
+    phone = models.CharField(max_length=15, unique=True)
+    verify_code = models.SmallIntegerField()
+    is_verified = models.BooleanField(default=False)
+    step_reset = models.CharField(max_length=10, null=True, blank=True, choices=STATUS)
+    step_change_phone = models.CharField(max_length=30, null=True, blank=True, choices=STATUS)
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.phone} --- {self.verify_code}"
+    
+    
 class Manager(models.Model):
     user = models.ForeignKey(
-        'users.User',
+        'User.User',
         on_delete = models.CASCADE,
         related_name="managers",
         limit_choices_to={"role":"manager"},
@@ -206,7 +264,7 @@ class Manager(models.Model):
     role = models.CharField(choices = USER_ROLES, max_length=500)
     work_time = models.CharField(max_length = 500)
     rate = models.IntegerField()
-    status = models.CharField(choices = Status, max_length=500)
+    status = models.CharField(choices = STATUS, max_length=500)
     approwed_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -241,14 +299,14 @@ class Image(models.Model):
 
 class Car(models.Model):
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="cars")
-    car_model = models.CharField(choices = Model, max_length=500)
+    car_model = models.CharField(choices = MODEL, max_length=500)
     car_name = models.CharField(null = True, blank = True, max_length=500)
     car_number = models.CharField(null = True, blank = True, max_length=500)
-    car_color = models.CharField(choices = Color, max_length=500)
+    car_color = models.CharField(choices = COLOR, max_length=500)
     car_image = models.ForeignKey(Image, on_delete=models.CASCADE)
     tex_pasport = models.FileField(upload_to='tex_pasports/')
     status_busy = models.BooleanField(default = False)
-    status_car = models.CharField(choices = Status_car, max_length=500)
+    status_car = models.CharField(choices = STATUS_CAR, max_length=500)
     baggage = models.CharField(max_length = 200)
     Transmission = models.BooleanField(default = False)     # mashinani yetqazib berish xizmati
     conditioner = models.BooleanField(default = False)      # moshinada konditsioner bor yo'qligi
@@ -268,13 +326,13 @@ class Car(models.Model):
 
 class Order(models.Model):
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='orders')
-    driver = models.ForeignKey('users.User', on_delete = models.CASCADE)
+    driver = models.ForeignKey('User.User', on_delete = models.CASCADE)
     manager = models.ForeignKey(Manager, on_delete = models.SET_NULL, null=True, blank=True)
     car = models.ForeignKey(Car, on_delete = models.CASCADE)
     date = models.DateField()
     diedline = models.DateTimeField()
     cost = models.FloatField()
-    status = models.CharField(choices = Status, max_length=500)
+    status = models.CharField(choices = STATUS, max_length=500)
     with_driver = models.BooleanField(default = False)
 
     class Meta:

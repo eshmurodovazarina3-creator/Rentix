@@ -37,7 +37,15 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
+    'drf_yasg',
+
+    #own app
+    'User',
 ]
+
+AUTH_USER_MODEL = 'User.User'
+
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -74,11 +82,15 @@ WSGI_APPLICATION = 'RentIx.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'RentIx',      # Replace with your actual DB name
+        'USER': 'postgres',      # Replace with your PostgreSQL username
+        'PASSWORD': '0200',  # Replace with your PostgreSQL password
+        'HOST': 'localhost',               # Or your database host, e.g. '127.0.0.1' or a remote server
+        'PORT': '5432',                    # Default PostgreSQL port
     }
 }
-
+#RentIx
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
