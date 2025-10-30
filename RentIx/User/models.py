@@ -1,3 +1,4 @@
+from ast import mod
 from django.db import models
 from django.core.validators import RegexValidator
 from django.contrib.auth.models import AbstractUser, BaseUserManager
@@ -164,6 +165,7 @@ class User(AbstractUser):
         message="Telefon raqamini +9989XXXXXXXX kabi kiriting!"
     )
     phone = models.CharField(validators=[phone_regex],max_length=200, unique=True)
+    phone_tg = models.CharField(null=True, blank=True)                                      #User da tgda boshqa nomer bo'lsa startni bosganda shu yerga tushadi
     telegram_id = models.BigIntegerField(unique= True, null=True, blank=True)
     full_name = models.TextField(null = True, blank = True)
     age = models.IntegerField(null = True, blank = True)
