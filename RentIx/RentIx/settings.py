@@ -83,7 +83,7 @@ WSGI_APPLICATION = 'RentIx.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'RentIx',      # Replace with your actual DB name
+        'NAME': 'Rentix',      # Replace with your actual DB name
         'USER': 'postgres',      # Replace with your PostgreSQL username
         'PASSWORD': '0200',  # Replace with your PostgreSQL password
         'HOST': 'localhost',               # Or your database host, e.g. '127.0.0.1' or a remote server

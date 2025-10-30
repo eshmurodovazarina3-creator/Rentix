@@ -24,5 +24,11 @@ class SMSCodeSerializer(serializers.Serializer):
 class Validateser(serializers.ModelSerializer):
 
     class Meta:
-        model = Validatedcode
+        model = ValidatedCode
         fields = ('phone', 'code')
+
+
+class RegisterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ('phone', 'code', 'full_name', 'tg_nick')

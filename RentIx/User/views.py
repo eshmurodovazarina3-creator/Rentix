@@ -106,7 +106,7 @@ class PhoneView(APIView):
             return False
 
 
-class codeView(APIView):
+class CodeView(APIView):
     permission_classes = [AllowAny]
 
     @swagger_auto_schema(request_body=SMSCodeSerializer, tags = ['Register'])
