@@ -89,3 +89,15 @@ class AvailableCarsRequestSerializer(serializers.Serializer):
         attrs["start_time"] = start_time
         attrs["end_time"] = end_time
         return attrs
+    
+
+class CreateAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        fields = ("name", "owner")
+        model = Company
+
+
+class ManagerSerializer(serializers.ModelSerializer):
+    class Meta:
+        fields = "__all__"
+        model = Manager

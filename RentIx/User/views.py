@@ -17,7 +17,7 @@ from .models import (
 )
 from .serializers import (
     PhoneSerializer, SMSCodeSerializer, Validateser, RegisterSerializer, OrderPage, OderSerializer,
-    CarSerializer, AvailableCarsRequestSerializer
+    CarSerializer, AvailableCarsRequestSerializer, CreateAdminSerializer, ManagerSerializer
 )
 
 utc = pytz.timezone(settings.TIME_ZONE)
@@ -321,12 +321,12 @@ class CarCreateView(APIView):
                 return Response ({
                     'error':serializer.errors,
                     "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
-                    'status':status.HTTP_200_OK
+                    'status':status.HTTP_400_BAD_REQUEST
                 })
         else:
             return Response ({
                     "message":"Sizda bunday ruxsat yo'q",
-                    'status':status.HTTP_200_OK
+                    'status':status.HTTP_400_BAD_REQUEST
                 })
         
 
@@ -374,4 +374,211 @@ class AvailableCarsView(APIView):
         car_serializer = CarSerializer(cars, many=True)
         return Response(car_serializer.data, status=status.HTTP_200_OK)
 
-# manager admin yaratish ko'rilishi kk va rate ing sistem qo'shilishi kk sharhlar ham
+
+class CreateAdminView(APIView):
+    permission_class = [IsAuthenticated]
+
+    @swagger_auto_schema(request_body=CreateAdminSerializer, tags = ["Admin"])
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        if user.role == "superadmin":
+            serializer = CreateAdminSerializer(data = request.data)
+            if serializer.is_valid():
+                serializer.save()
+                return Response({
+                    "Message":"Admin muvafaqiyatli yaratildi",
+                    "data":serializer.data,
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response ({
+                    'error':serializer.errors,
+                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                    'status':status.HTTP_400_BAD_REQUEST
+                })
+        else:
+            return Response ({
+                    "message":"Sizda bunday ruxsat yo'q",
+                    'status':status.HTTP_400_BAD_REQUEST
+                })
+
+
+class AdminCRUDView(APIView):
+    permission_class = [IsAuthenticated]
+
+    def get(self, request, pk, *args, **kwargs):
+        user = request.user
+        if user.role == "superadmin":
+            admin = Company.objects.filter(id = pk)
+            if admin.exists():
+                serializer = CreateAdminSerializer(admin)
+                return Response({
+                    "Admin":serializer.data,
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response({
+                    "Message":"Bunday Admin mavjud emas",
+                    "status":status.HTTP_200_OK
+                })
+        else:
+            return Response({
+                "Message":"Sizga bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+        
+    def delete(self, request, pk, *args, **kwargs):
+        user = request.user
+        if user.role == "superadmin":
+            admin = Company.objects.filter(id = pk)
+            if admin.exists():
+                admin.delete()
+                return Response({
+                    "Message":"Admin muvafaqiyatli o'chirildi",
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response({
+                    "Message":"Bunday Admin mavjud emas",
+                    "status":status.HTTP_200_OK
+                })
+        else:
+            return Response({
+                "Message":"Sizga bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+        
+
+    def patch(self, request, pk, *args, **kwars):
+        user = request.user
+        if user.role == "superadmin":
+            admin = Company.objects.filter(id = pk)
+            if admin.exists():
+                serializer = CreateAdminSerializer(instanse = admin, data = request.data, partial = True)
+                if serializer.is_valid():
+                    serializer.save()
+                    return Response({
+                        "Message":"Admin muvafaqiyatli o'zgartirildi",
+                        "status":status.HTTP_200_OK
+                    })
+                else:
+                    return Response ({
+                    'error':serializer.errors,
+                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                    'status':status.HTTP_400_BAD_REQUEST
+                })
+            else:
+                return Response({
+                    "Message":"Bunday Admin mavjud emas",
+                    "status":status.HTTP_200_OK
+                })
+        else:
+            return Response({
+                "Message":"Sizga bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+
+# manager yaratish ko'rilishi kk va rate ing sistem qo'shilishi kk sharhlar ham
+
+class CreateManagerView(APIView):
+    permission_class = [IsAuthenticated]
+
+    @swagger_auto_schema(request_body=ManagerSerializer, tags = ["Manager"])
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        if user.role.lower() in ["superadmin" , "admin"]:
+            serializer = ManagerSerializer(data = request.data)
+            if serializer.is_valid():
+                serializer.save()
+                return Response({
+                    "Message":"Manager muvaffaqiyatli yaratildi",
+                    "data":serializer.data,
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                    return Response ({
+                    'error':serializer.errors,
+                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                    'status':status.HTTP_400_BAD_REQUEST
+                })
+        else:
+            return Response({
+                "Message":"Sizga bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+        
+
+class ManagerCRUDView(APIView):
+    permission_class = [IsAuthenticated]
+
+    def get(self, request, pk, *args, **kwargs):
+        user = request.user
+        if user.role.lower() in ["superadmin" , "admin"]:
+            manager = Manager.objects.filter(id = pk)
+            if manager.exists():
+                serializer = ManagerSerializer(manager)
+                return Response({
+                    "Manager":serializer.data,
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response({
+                    "Message":"Bunday Manager mavjud emas",
+                    "status":status.HTTP_200_OK
+                })
+        else:
+            return Response({
+                "Message":"Sizga bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+        
+    def delete(self, request, pk, *args, **kwargs):
+        user = request.user
+        if user.role.lower() in ["superadmin" , "admin"]:
+            manager = Manager.objects.filter(id = pk)
+            if manager.exists():
+                manager.delete()
+                return Response({
+                    "Message":"Manager muvafaqiyatli o'chirildi",
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response({
+                    "Message":"Bunday Manager mavjud emas",
+                    "status":status.HTTP_200_OK
+                })
+        else:
+            return Response({
+                "Message":"Sizga bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+        
+
+    def patch(self, request, pk, *args, **kwars):
+        user = request.user
+        if user.role.lower() in ["superadmin" , "admin"]:
+            manager = Manager.objects.filter(id = pk)
+            if manager.exists():
+                serializer = ManagerSerializer(instanse = manager, data = request.data, partial = True)
+                if serializer.is_valid():
+                    serializer.save()
+                    return Response({
+                        "Message":"Manager muvafaqiyatli o'zgartirildi",
+                        "status":status.HTTP_200_OK
+                    })
+                else:
+                    return Response ({
+                    'error':serializer.errors,
+                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                    'status':status.HTTP_400_BAD_REQUEST
+                })
+            else:
+                return Response({
+                    "Message":"Bunday Manager mavjud emas",
+                    "status":status.HTTP_200_OK
+                })
+        else:
+            return Response({
+                "Message":"Sizga bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
