@@ -1,4 +1,6 @@
 from rest_framework import serializers
+from django.utils.dateparse import parse_datetime
+from datetime import timedelta, datetime
 from .models import (
     User, Company, Manager, Image, Car, Order, ValidatedCode, Verification
 )
@@ -32,3 +34,58 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('phone', 'code', 'full_name', 'tg_nick')
+
+
+class OrderPage(serializers.ModelSerializer):
+    class Meta:
+        fields = ("location_from", "location_to", "date")
+        model = Order
+
+
+class OderSerializer(serializers.ModelSerializer):
+    class Meta:
+        fields = ("company", "driver", "manager", "car", "location_from", "location_to", "date", "diedline", "cost", "status", "with_driver")
+        model = Order
+
+
+class CarSerializer(serializers.ModelSerializer):
+    class Meta:
+        fields = ("company", "car_model", "car_name", "car_number", "car_color", "car_image", "tex_pasport", "status_busy", "status_car", "baggage", "Transmission", "conditioner")
+        model = Car
+
+
+class AvailableCarsRequestSerializer(serializers.Serializer):
+    """
+    Foydalanuvchidan mashinalarni qidirish oralig‘ini so‘raydigan serializer.
+    start_time va end_time datetime formatida bo‘lishi kerak.
+    Masalan: 2026-10-10T12:00 yoki 2026-10-10 12:00
+    """
+    start_time = serializers.CharField(required=True)
+    end_time = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    hours = serializers.IntegerField(required=False, min_value=1)
+    def validate(self, attrs):
+        start_str = attrs.get("start_time")
+        end_str = attrs.get("end_time")
+        hours = attrs.get("hours")
+        start_time = parse_datetime(start_str)
+        if not start_time:
+            raise serializers.ValidationError(
+                {"start_time": "Sana va vaqt formati xato. Masalan: 2026-10-10T12:00"}
+            )
+        if end_str:
+            end_time = parse_datetime(end_str)
+            if not end_time:
+                raise serializers.ValidationError(
+                    {"end_time": "Sana va vaqt formati xato. Masalan: 2026-10-12T10:00"}
+                )
+        elif hours:
+            end_time = start_time + timedelta(hours=hours)
+        else:
+            end_time = start_time + timedelta(hours=24)
+        if end_time <= start_time:
+            raise serializers.ValidationError(
+                {"end_time": "Tugash vaqti boshlanish vaqtidan keyin bo‘lishi kerak."}
+            )
+        attrs["start_time"] = start_time
+        attrs["end_time"] = end_time
+        return attrs

@@ -5,14 +5,19 @@ from random import randint
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.permissions import AllowAny, IsAuthenticated
 import pytz
+import datetime as d
 from django.conf import settings
+from datetime import timedelta
+from django.utils.dateparse import parse_datetime
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from django.utils.translation import gettext_lazy as _
 
 from .models import (
     User, Company, Manager, Image, Car, Order, ValidatedCode, Verification
 )
 from .serializers import (
-    PhoneSerializer, SMSCodeSerializer, Validateser
+    PhoneSerializer, SMSCodeSerializer, Validateser, RegisterSerializer, OrderPage, OderSerializer,
+    CarSerializer, AvailableCarsRequestSerializer
 )
 
 utc = pytz.timezone(settings.TIME_ZONE)
@@ -171,3 +176,202 @@ class ValidatedcodeView(APIView):
                     'status': False,
                     'detail': "code aktiv emas yoki mavjud emas, boshqa code oling"
                     })
+            
+
+class RegisterView(APIView):
+    @swagger_auto_schema(tags=['User'], request_body=RegisterSerializer)
+    def post(self, request, *args, **kwargs):
+        serializer = RegisterSerializer(data=request.data)
+        user = User.objects.filter(id=request.data['user'])
+        if user.exists():
+            if serializer.is_valid():
+                serializer.save()
+                access_token = AccessToken().for_user(user)
+                refresh_token = RefreshToken().for_user(user)
+                return Response({
+                    "Message":"Muvafaqqiyatli ro'yhatdan o'tdingiz",
+                    "status":status.HTTP_200_OK,
+                    "broker":serializer.data,
+                    "access": str(access_token),
+                    "refresh": str(refresh_token),
+                    "phone": str(user.phone),
+                })
+            else:
+                return Response({
+                "Message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                "error": serializer.errors,
+                "status": status.HTTP_408_REQUEST_TIMEOUT
+            })
+        else:
+            return Response({
+                "Message":"Ushbu telefon raqam sms-kode orqali tasdiqlanmadi",
+                "status": status.HTTP_408_REQUEST_TIMEOUT
+            })
+        
+
+class OrderPageView(APIView):
+    @swagger_auto_schema(request_body=OrderPage, tags = ["Order"])
+    def post(self, request, *args, **kwargs):
+        serializer = OrderPage(data = request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                "Message":"Buyurtma muvafaqiyatli yaratildi",
+                "data": serializer.data,
+                "status": status.HTTP_200_OK
+            })
+        else:
+            return Response({
+                "Message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                "error": serializer.errors,
+                "status": status.HTTP_408_REQUEST_TIMEOUT
+            })
+
+
+class CreateOrderView(APIView):
+    @swagger_auto_schema(request_body = OderSerializer, tags = ["Order"])
+    def post(self, request, *args, **kwargs):
+        serializer = OderSerializer(data = request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                "Message":"Buyurtma muvafaqiyatli yaratildi",
+                "data": serializer.data,
+                "status": status.HTTP_200_OK
+            })
+        else:
+            return Response({
+                "Message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                "error": serializer.errors,
+                "status": status.HTTP_408_REQUEST_TIMEOUT
+            })
+        
+
+class OrderChangeView(APIView):
+    @swagger_auto_schema(request_body = OderSerializer, tags = ["Order"])
+    def patch(self, request, pk, *args, **kwargs):
+        order = Order.objects.filter(id = pk)
+        if order.exists():
+            serializer = OderSerializer(instanse = order, data = request.data, partial = True)
+            if serializer.is_valid():
+                serializer.save()
+                return Response({
+                    "order":serializer.data,
+                    "status":status.HTTP_200_OK,
+                    'messege':"Order muvafaqiyatli o'zgrtirildi"
+                })
+            else:
+                return Response ({
+                    'error':serializer.errors,
+                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                    'status':status.HTTP_200_OK
+                })
+        else:
+            return Response({
+                    'messege':"Bunday buyurtma topilmadi",
+                    'status':status.HTTP_200_OK
+            })
+        
+    @swagger_auto_schema(request_body = OderSerializer, tags = ["Order"])
+    def delete(self, request, pk, *args, **kwargs):
+        order = Order.objects.filter(id = pk)
+        if order.exists():
+            order.delete()
+            return Response({
+                "Message":"Buyurtma o'chirildi",
+                "status":status.HTTP_200_OK
+            })
+        else:
+            return Response({
+                "Message":"Bunday buyurtma topilmadi",
+                "status":status.HTTP_404_NOT_FOUND
+            })
+        
+    def get(self, request, pk, *args, **kwargs):
+        order = Order.objects.filter(id = pk)
+        if order.exists():
+            serializer = OderSerializer(order)
+            return Response({
+                "order":serializer.data,
+                "status":status.HTTP_200_OK
+            })
+        else:
+            return Response({
+                "Message":"Bunday buyurtma topilmadi",
+                "status":status.HTTP_404_NOT_FOUND
+            })
+
+
+class CarCreateView(APIView):
+    permission_class = [IsAuthenticated]
+
+    @swagger_auto_schema(request_body = CarSerializer, tags = ["Car"])
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        if user.role == "admin" or user.role == "manager":
+            serializer = CarSerializer(data = request.data)
+            if serializer.is_valid():
+                serializer.save()
+                return Response({
+                    "Message":"Mashina muvafaqiyatli ravishda qo'shildi",
+                    "data":serializer.data,
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response ({
+                    'error':serializer.errors,
+                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                    'status':status.HTTP_200_OK
+                })
+        else:
+            return Response ({
+                    "message":"Sizda bunday ruxsat yo'q",
+                    'status':status.HTTP_200_OK
+                })
+        
+
+def get_available_cars(start_time, end_time):
+    """
+    Berilgan start_time va end_time oralig‘ida band bo‘lmagan mashinalarni qaytaradi.
+    Ikkalasi ham datetime obyektlari bo‘lishi kerak.
+    """
+    busy_cars = Car.objects.filter(
+        orders__start_time__lte=end_time,
+        orders__end_time__gte=start_time,
+    ).distinct()
+    available_cars = Car.objects.exclude(id__in=busy_cars.values_list("id", flat=True))
+    return available_cars
+
+class AvailableCarsView(APIView):
+    """
+    POST /api/available-cars/
+    Body:
+    {
+        "start_time": "2026-10-10T12:00",
+        "end_time": "2026-10-15T10:00"
+    }
+    yoki
+    {
+        "start_time": "2026-10-10T12:00",
+        "hours": 48
+    }
+    """
+    @swagger_auto_schema(request_body = AvailableCarsRequestSerializer, tags = ["Car"])
+    def post(self, request):
+        serializer = AvailableCarsRequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        start_time = serializer.validated_data["start_time"]
+        end_time = serializer.validated_data["end_time"]
+        cars = get_available_cars(start_time, end_time)
+        if not cars.exists():
+            return Response(
+                {
+                    "detail": "Bunday vaqt oralig‘ida mashinamiz yo‘q, uzr."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+        car_serializer = CarSerializer(cars, many=True)
+        return Response(car_serializer.data, status=status.HTTP_200_OK)
+
+# manager admin yaratish ko'rilishi kk va rate ing sistem qo'shilishi kk sharhlar ham
