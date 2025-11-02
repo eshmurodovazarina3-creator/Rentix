@@ -38,13 +38,13 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class OrderPage(serializers.ModelSerializer):
     class Meta:
-        fields = ("location_from", "location_to", "date")
+        fields = ("location_from", "location_to", "start_time", "end_time")
         model = Order
 
 
 class OderSerializer(serializers.ModelSerializer):
     class Meta:
-        fields = ("company", "driver", "manager", "car", "location_from", "location_to", "date", "diedline", "cost", "status", "with_driver")
+        fields = ("company", "driver", "manager", "car", "location_from", "location_to", "start_time", "end_time", "cost", "status", "with_driver")
         model = Order
 
 

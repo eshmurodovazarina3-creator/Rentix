@@ -1,3 +1,4 @@
+from django.apps import AppConfig
 from rest_framework.views import APIView
 from rest_framework import status
 from rest_framework.response import Response
@@ -149,7 +150,7 @@ class CodeView(APIView):
 
 
 class ValidatedcodeView(APIView):
-    @swagger_auto_schema(tags=['User'])
+    @swagger_auto_schema(tags=['Register'])
     def post(self, request, *args, **kwargs):
         phone = request.data.get('phone', False)
         code_sent = request.data.get('code', False)
@@ -179,7 +180,7 @@ class ValidatedcodeView(APIView):
             
 
 class RegisterView(APIView):
-    @swagger_auto_schema(tags=['User'], request_body=RegisterSerializer)
+    @swagger_auto_schema(tags=['Register'], request_body=RegisterSerializer)
     def post(self, request, *args, **kwargs):
         serializer = RegisterSerializer(data=request.data)
         user = User.objects.filter(id=request.data['user'])
@@ -207,7 +208,63 @@ class RegisterView(APIView):
                 "Message":"Ushbu telefon raqam sms-kode orqali tasdiqlanmadi",
                 "status": status.HTTP_408_REQUEST_TIMEOUT
             })
-        
+
+
+class UserProfilView(APIView):
+    @swagger_auto_schema(tags = ["User"])
+    def get(self, request, pk, *args, **kwargs):
+        user = User.objects.filter(id = pk)
+        if user.exists():
+            serializer = RegisterSerializer(user)
+            return Response({
+                "user":serializer.data,
+                "status":status.HTTP_200_OK
+            })
+        else:
+            return Response({
+                "Message":"Bunday user topilmadi",  
+                "status":status.HTTP_404_NOT_FOUND
+            })
+
+    @swagger_auto_schema(request_body=RegisterSerializer, tags = ["User"])
+    def delete(self, request, pk, *args, **kwargs):
+        user = User.objects.filter(id = pk)
+        if user.exists():
+            user.delete()
+            return Response({
+                "Message":"User muvafaqiyatli o'chirildi",
+                "status":status.HTTP_200_OK
+            })
+        else:
+            return Response({
+                "Message":"Bunday user topilmadi",
+                "status":status.HTTP_404_NOT_FOUND
+            })
+
+    @swagger_auto_schema(request_body=RegisterSerializer, tags = ["User"])     
+    def patch(self, request, pk, *args, **kwargs):
+        user = User.objects.filter(id = pk)
+        if user.exists():
+            serializer = RegisterSerializer(instanse = user, data = request.data, partial = True)
+            if serializer.is_valid():
+                serializer.save()
+                return Response({
+                    "Message":"User muvafaqiyatli o'zgartirildi",
+                    "data":serializer.data,
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response({
+                    "Message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                    "error":serializer.errors,
+                    "status":status.HTTP_408_REQUEST_TIMEOUT
+                })
+        else:
+            return Response({
+                "Message":"Bunday user topilmadi",
+                "status":status.HTTP_404_NOT_FOUND
+            })
+
 
 class OrderPageView(APIView):
     @swagger_auto_schema(request_body=OrderPage, tags = ["Order"])
@@ -287,6 +344,7 @@ class OrderChangeView(APIView):
                 "status":status.HTTP_404_NOT_FOUND
             })
         
+    @swagger_auto_schema(tags = ["Order"])
     def get(self, request, pk, *args, **kwargs):
         order = Order.objects.filter(id = pk)
         if order.exists():
@@ -406,6 +464,7 @@ class CreateAdminView(APIView):
 class AdminCRUDView(APIView):
     permission_class = [IsAuthenticated]
 
+    @swagger_auto_schema(tags = ["Admin"])
     def get(self, request, pk, *args, **kwargs):
         user = request.user
         if user.role == "superadmin":
@@ -427,6 +486,7 @@ class AdminCRUDView(APIView):
                 "status":status.HTTP_400_BAD_REQUEST
             })
         
+    @swagger_auto_schema(request_body=CreateAdminSerializer, tags = ["Admin"])
     def delete(self, request, pk, *args, **kwargs):
         user = request.user
         if user.role == "superadmin":
@@ -448,7 +508,7 @@ class AdminCRUDView(APIView):
                 "status":status.HTTP_400_BAD_REQUEST
             })
         
-
+    @swagger_auto_schema(request_body=CreateAdminSerializer, tags = ["Admin"])
     def patch(self, request, pk, *args, **kwars):
         user = request.user
         if user.role == "superadmin":
@@ -511,6 +571,7 @@ class CreateManagerView(APIView):
 class ManagerCRUDView(APIView):
     permission_class = [IsAuthenticated]
 
+    @swagger_auto_schema(tags = ["Manager"])
     def get(self, request, pk, *args, **kwargs):
         user = request.user
         if user.role.lower() in ["superadmin" , "admin"]:
@@ -531,7 +592,8 @@ class ManagerCRUDView(APIView):
                 "Message":"Sizga bunday ruxsat yo'q",
                 "status":status.HTTP_400_BAD_REQUEST
             })
-        
+
+    @swagger_auto_schema(request_body=ManagerSerializer, tags = ["Manager"])  
     def delete(self, request, pk, *args, **kwargs):
         user = request.user
         if user.role.lower() in ["superadmin" , "admin"]:
@@ -553,7 +615,7 @@ class ManagerCRUDView(APIView):
                 "status":status.HTTP_400_BAD_REQUEST
             })
         
-
+    @swagger_auto_schema(request_body=ManagerSerializer, tags = ["Manager"]) 
     def patch(self, request, pk, *args, **kwars):
         user = request.user
         if user.role.lower() in ["superadmin" , "admin"]:
@@ -582,3 +644,5 @@ class ManagerCRUDView(APIView):
                 "Message":"Sizga bunday ruxsat yo'q",
                 "status":status.HTTP_400_BAD_REQUEST
             })
+
+#Order + Car ga get kk yana get_all kkmi?

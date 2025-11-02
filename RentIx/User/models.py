@@ -1,5 +1,6 @@
 from ast import mod
 from django.db import models
+from django.utils import timezone
 from django.core.validators import RegexValidator
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 
@@ -331,8 +332,8 @@ class Order(models.Model):
     driver = models.ForeignKey('User.User', on_delete = models.CASCADE)
     manager = models.ForeignKey(Manager, on_delete = models.SET_NULL, null=True, blank=True)
     car = models.ForeignKey(Car, on_delete = models.CASCADE)
-    start_time = models.DateTimeField()  # e.g. 2026-10-10 12:00
-    end_time = models.DateTimeField()    # e.g. 2026-10-12 15:00
+    start_time = models.DateTimeField(default=timezone.now)  # e.g. 2026-10-10 12:00
+    end_time = models.DateTimeField(default=timezone.now)    # e.g. 2026-10-12 15:00
     location_from = models.TextField(null =True, blank=True)
     location_to = models.TextField(null =True, blank=True)
     cost = models.FloatField()
