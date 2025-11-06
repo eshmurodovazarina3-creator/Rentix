@@ -3,7 +3,7 @@ from django.utils.dateparse import parse_datetime
 from datetime import timedelta, datetime
 from .models import (
     User, Company, Manager, Image, Car, Order, ValidatedCode, Verification,
-    Rate, Chat, ChatMessage
+    Rate, Chat, ChatMessage, Notification
 )
 
 class PhoneSerializer(serializers.Serializer):
@@ -128,3 +128,14 @@ class ChatSerializer(serializers.ModelSerializer):
         model = Chat
         fields = ['id', 'user', 'user_name', 'manager', 'manager_name', 'messages', 'created_at']
         read_only_fields = ['id', 'created_at', 'messages']
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    user_name = serializers.CharField(source='user.full_name', read_only=True)
+    manager_name = serializers.CharField(source='manager.user.full_name', read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = ['id', 'user', 'user_name', 'manager', 'manager_name',
+                  'title', 'message', 'is_read', 'created_at']
+        read_only_fields = ['id', 'created_at', 'user_name', 'manager_name']

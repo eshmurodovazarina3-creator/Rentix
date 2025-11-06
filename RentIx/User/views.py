@@ -4,6 +4,7 @@ from django.apps import AppConfig
 from rest_framework import viewsets, permissions
 from rest_framework.views import APIView
 from rest_framework import status
+from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from random import randint
 from drf_yasg.utils import swagger_auto_schema
@@ -18,12 +19,12 @@ from django.utils.translation import gettext_lazy as _
 
 from .models import (
     User, Company, Manager, Image, Car, Order, ValidatedCode, Verification, Rate,
-    ChatMessage, Chat
+    ChatMessage, Chat, Notification
 )
 from .serializers import (
     PhoneSerializer, SMSCodeSerializer, Validateser, RegisterSerializer, OrderPage, OderSerializer,
     CarSerializer, AvailableCarsRequestSerializer, CreateAdminSerializer, ManagerSerializer,
-    RateSerializer, ChatMessageSerializer, ChatSerializer
+    RateSerializer, ChatMessageSerializer, ChatSerializer, NotificationSerializer
 )
 
 utc = pytz.timezone(settings.TIME_ZONE)
@@ -917,3 +918,28 @@ class ChatMessageViewSet(viewsets.ModelViewSet):
         if not user.is_staff and chat.user != user:
             raise PermissionError("Siz bu chatga yozish huquqiga ega emassiz.")
         serializer.save(sender=user)
+
+
+class NotificationViewSet(viewsets.ModelViewSet):
+    """
+    API for listing, reading, creating and marking notifications as read.
+    """
+    serializer_class = NotificationSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        # Superadmins can view all
+        if user.is_staff or user.is_superuser:
+            return Notification.objects.all().order_by('-created_at')
+        # Normal user/manager only their notifications
+        return Notification.objects.filter(user=user).order_by('-created_at')
+
+    def perform_create(self, serializer):
+        serializer.save()
+
+    def mark_as_read(self, request, pk=None):
+        notif = get_object_or_404(Notification, pk=pk, user=request.user)
+        notif.is_read = True
+        notif.save(update_fields=['is_read'])
+        return Response({'status': 'notification marked as read'}, status=status.HTTP_200_OK)

@@ -2,7 +2,7 @@
 import json
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
-from .models import Chat, ChatMessage
+from .models import Chat, ChatMessage, Notification
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -64,3 +64,29 @@ class ChatConsumer(AsyncWebsocketConsumer):
         user = User.objects.get(id=user_id)
         chat = Chat.objects.get(id=chat_id)
         return ChatMessage.objects.create(chat=chat, sender=user, message=message)
+
+
+class NotificationConsumer(AsyncWebsocketConsumer):
+    async def connect(self):
+        self.user = self.scope["user"]
+        if not self.user.is_authenticated:
+            await self.close()
+            return
+
+        # Each user has their own notification group
+        self.group_name = f"notify_{self.user.id}"
+
+        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.accept()
+
+    async def disconnect(self, close_code):
+        await self.channel_layer.group_discard(self.group_name, self.channel_name)
+
+    async def notify(self, event):
+        # Called when a new notification is sent to this user's group
+        await self.send(text_data=json.dumps({
+            'title': event['title'],
+            'message': event['message'],
+            'manager': event['manager_name'],
+            'created_at': event['created_at'],
+        }))

@@ -3,7 +3,8 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     PhoneView, CodeView, ValidatedcodeView, RegisterView, UserProfilView, OrderPageView, CreateOrderView, OrderChangeView,
     CarCreateView, AvailableCarsView, CreateAdminView, AdminCRUDView, CreateManagerView, ManagerCRUDView,
-    GoogleRegisterView, GoogleCallbackView, CreateRateView, ChatViewSet, ChatMessageViewSet
+    GoogleRegisterView, GoogleCallbackView, CreateRateView, ChatViewSet, ChatMessageViewSet,
+    NotificationViewSet,
 )
 
 urlpatterns = [
@@ -30,5 +31,6 @@ urlpatterns = [
 router = DefaultRouter()
 router.register(r'chats', ChatViewSet)
 router.register(r'messages', ChatMessageViewSet)
+router.register(r'notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = router.urls
