@@ -1,7 +1,8 @@
 from django.urls import path
 from .views import (
     PhoneView, CodeView, ValidatedcodeView, RegisterView, UserProfilView, OrderPageView, CreateOrderView, OrderChangeView,
-    CarCreateView, AvailableCarsView, CreateAdminView, AdminCRUDView, CreateManagerView, ManagerCRUDView
+    CarCreateView, AvailableCarsView, CreateAdminView, AdminCRUDView, CreateManagerView, ManagerCRUDView,
+    GoogleRegisterView, GoogleCallbackView
 )
 
 urlpatterns = [
@@ -19,4 +20,6 @@ urlpatterns = [
     path('admin-crud/<int:pk>/', AdminCRUDView.as_view(), name = "admin-crud"),
     path('createmanager/', CreateManagerView.as_view(), name = "createmanager"),
     path('manager-crud/<int:pk>/', ManagerCRUDView.as_view(), name = "manager-crud"),
+    path('api/auth/google/start/', GoogleRegisterView.as_view(), name='google_start'),
+    path('api/auth/google/callback/', GoogleCallbackView.as_view(), name='google_callback'),
 ]

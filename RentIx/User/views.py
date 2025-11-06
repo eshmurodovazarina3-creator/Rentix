@@ -1,3 +1,5 @@
+import requests
+from django.shortcuts import redirect
 from django.apps import AppConfig
 from rest_framework.views import APIView
 from rest_framework import status
@@ -646,3 +648,92 @@ class ManagerCRUDView(APIView):
             })
 
 #Order + Car ga get kk yana get_all kkmi?
+
+class GoogleRegisterView(APIView):
+    """
+    Step 1: Google OAuth boshlash
+    URL: /api/auth/google/start/
+    """
+    def get(self, request):
+        google_auth_url = (
+            "https://accounts.google.com/o/oauth2/v2/auth?"
+            f"client_id={settings.GOOGLE_CLIENT_ID}&"
+            f"redirect_uri={settings.GOOGLE_REDIRECT_URI}&"
+            "response_type=code&"
+            "scope=email profile"
+        )
+        return redirect(google_auth_url)
+
+
+class GoogleCallbackView(APIView):
+    """
+    Step 2: Google callback — foydalanuvchini ro‘yxatdan o‘tkazadi va JWT qaytaradi
+    URL: /api/auth/google/callback/
+    """
+
+    def get(self, request):
+        code = request.GET.get("code")
+        if not code:
+            return Response({"error": "Google code not provided"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # --- Access Token olish ---
+        token_url = "https://oauth2.googleapis.com/token"
+        token_data = {
+            "code": code,
+            "client_id": settings.GOOGLE_CLIENT_ID,
+            "client_secret": settings.GOOGLE_CLIENT_SECRET,
+            "redirect_uri": settings.GOOGLE_REDIRECT_URI,
+            "grant_type": "authorization_code",
+        }
+        token_response = requests.post(token_url, data=token_data)
+        token_json = token_response.json()
+        access_token = token_json.get("access_token")
+
+        if not access_token:
+            return Response({"error": "Failed to retrieve Google access token"}, status=400)
+
+        # --- Google user ma'lumotlarini olish ---
+        user_info = requests.get(
+            "https://www.googleapis.com/oauth2/v2/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"}
+        ).json()
+
+        email = user_info.get("email")
+        full_name = user_info.get("name")
+        google_id = user_info.get("id")
+        picture = user_info.get("picture")
+
+        if not email:
+            return Response({"error": "Email not provided by Google"}, status=400)
+
+        # --- Foydalanuvchini topish yoki yaratish ---
+        username = f"google_{google_id}"
+        dummy_phone = f"+999{google_id[-9:]}"  # Google ID asosida "fake" telefon raqam
+        user, created = User.objects.get_or_create(
+            username=username,
+            defaults={
+                "full_name": full_name,
+                "phone": dummy_phone,
+                "is_phone_verified": True,
+            }
+        )
+
+        # --- JWT token yaratish ---
+        refresh = RefreshToken.for_user(user)
+        tokens = {
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+        }
+
+        # --- Javob qaytarish ---
+        return Response({
+            "message": "User registered via Google" if created else "User logged in via Google",
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "full_name": user.full_name,
+                "email": email,
+                "picture": picture,
+            },
+            "tokens": tokens
+        }, status=status.HTTP_200_OK)
