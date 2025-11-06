@@ -2,7 +2,8 @@ from rest_framework import serializers
 from django.utils.dateparse import parse_datetime
 from datetime import timedelta, datetime
 from .models import (
-    User, Company, Manager, Image, Car, Order, ValidatedCode, Verification
+    User, Company, Manager, Image, Car, Order, ValidatedCode, Verification,
+    Rate, Chat, ChatMessage
 )
 
 class PhoneSerializer(serializers.Serializer):
@@ -101,3 +102,29 @@ class ManagerSerializer(serializers.ModelSerializer):
     class Meta:
         fields = "__all__"
         model = Manager
+
+
+class RateSerializer(serializers.ModelSerializer):
+    class Meta:
+        fields = "__all__"
+        model = Rate
+
+
+class ChatMessageSerializer(serializers.ModelSerializer):
+    sender_name = serializers.CharField(source='sender.full_name', read_only=True)
+
+    class Meta:
+        model = ChatMessage
+        fields = ['id', 'sender', 'sender_name', 'message', 'created_at']
+        read_only_fields = ['id', 'created_at', 'sender_name']
+
+
+class ChatSerializer(serializers.ModelSerializer):
+    messages = ChatMessageSerializer(many=True, read_only=True)
+    user_name = serializers.CharField(source='user.full_name', read_only=True)
+    manager_name = serializers.CharField(source='manager.user.full_name', read_only=True)
+
+    class Meta:
+        model = Chat
+        fields = ['id', 'user', 'user_name', 'manager', 'manager_name', 'messages', 'created_at']
+        read_only_fields = ['id', 'created_at', 'messages']

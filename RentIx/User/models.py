@@ -1,6 +1,8 @@
 from ast import mod
 from django.db import models
+from django.conf import settings                                                                                                                        
 from django.db.models import manager
+from django.db.models import Avg
 from django.utils import timezone
 from django.core.validators import RegexValidator
 from django.contrib.auth.models import AbstractUser, BaseUserManager
@@ -356,8 +358,8 @@ class Rate(models.Model):
     user = models.ForeignKey('User.User', on_delete = models.CASCADE)
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='rates_company')
     manager = models.ForeignKey(Manager, on_delete = models.CASCADE, related_name='rates_manager')
-    rate_manager = models.IntegerField()
-    rate_company = models.IntegerField()
+    rate_manager = models.FloatField()
+    rate_company = models.FloatField()
     comment = models.TextField(null = True, blank = True)
     created_at = models.DateField(auto_now=True)
 
@@ -374,17 +376,50 @@ class Rate(models.Model):
         return f"{self.user.full_name} - {self.company.name} - {self.manager.user.full_name}"
     
     def calculate_rate_company(self):
-        pass
+        """
+        Ushbu kompaniyaga tegishli barcha managerlarning rate_manager larini olib,
+        o‘rtacha qiymatni hisoblaydi va joriy obyektning rate_company qiymatini yangilaydi.
+        """
+        from django.db.models import Avg
+
+        avg_rate = Rate.objects.filter(company=self.company).aggregate(avg=Avg('rate_manager'))['avg']
+        if avg_rate is not None:
+            self.rate_company = round(float(avg_rate), 2)
+            self.save(update_fields=['rate_company'])
+        return self.rate_company
 
     def calculate_rate_manager(self):
-        pass
+        """
+        Ushbu manager uchun barcha userlar tomonidan berilgan rate_manager larni olib,
+        o‘rtacha qiymatni hisoblaydi va joriy obyektning rate_manager qiymatini yangilaydi.
+        """
+        avg_rate = Rate.objects.filter(manager=self.manager).aggregate(avg=Avg('rate_manager'))['avg']
+        if avg_rate is not None:
+            self.rate_manager = round(float(avg_rate), 2)
+            self.save(update_fields=['rate_manager'])
+        return self.rate_manager
+    
+    def save(self, *args, **kwargs):
+        """
+        Model saqlanganda avtomatik ravishda manager va company uchun o‘rtacha baholarni hisoblaydi.
+        """
+        super().save(*args, **kwargs)  # avval obyektni saqlab qo'yamiz
+        # So‘ng o‘rtacha reytinglarni yangilaymiz
+        avg_manager = self.calculate_rate_manager()
+        avg_company = self.calculate_rate_company()
+
+        # Obyektdagi qiymatlarni yangilab, qayta saqlaymiz
+        if self.rate_manager != avg_manager or self.rate_company != avg_company:
+            self.rate_manager = avg_manager
+            self.rate_company = avg_company
+            super().save(update_fields=['rate_manager', 'rate_company'])
+
 
 
 class Chat(models.Model):
-    user = models.ForeignKey('User.User', on_delete = models.CASCADE)
-    manager = models.ForeignKey(Manager, on_delete = models.CASCADE, related_name='chats')
-    message = models.TextField()
-    created_at = models.DateField(auto_now=True)
+    user = models.ForeignKey('User.User', on_delete=models.CASCADE, related_name='user_chats')
+    manager = models.ForeignKey('Manager', on_delete=models.CASCADE, related_name='manager_chats')
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Chat"
@@ -396,8 +431,20 @@ class Chat(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user.full_name} - {self.manager.user.full_name}"
+        return f"{self.user.full_name} ↔ {self.manager.user.full_name}"
 
+
+class ChatMessage(models.Model):
+    chat = models.ForeignKey(Chat, on_delete=models.CASCADE, related_name='messages')
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.sender.full_name}: {self.message[:30]}"
 
 class Notification(models.Model):
     user = models.ForeignKey('User.User', on_delete = models.CASCADE)

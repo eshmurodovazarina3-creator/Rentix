@@ -52,7 +52,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'rest_framework',
     'drf_yasg',
-
+    'channels',
     #own app
     'User',
     'social_django',
@@ -104,6 +104,16 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'RentIx.wsgi.application'
+
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [("127.0.0.1", 6379)],
+        },
+    },
+}
 
 
 # Database

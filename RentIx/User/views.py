@@ -1,6 +1,7 @@
 import requests
 from django.shortcuts import redirect
 from django.apps import AppConfig
+from rest_framework import viewsets, permissions
 from rest_framework.views import APIView
 from rest_framework import status
 from rest_framework.response import Response
@@ -16,11 +17,13 @@ from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from django.utils.translation import gettext_lazy as _
 
 from .models import (
-    User, Company, Manager, Image, Car, Order, ValidatedCode, Verification
+    User, Company, Manager, Image, Car, Order, ValidatedCode, Verification, Rate,
+    ChatMessage, Chat
 )
 from .serializers import (
     PhoneSerializer, SMSCodeSerializer, Validateser, RegisterSerializer, OrderPage, OderSerializer,
-    CarSerializer, AvailableCarsRequestSerializer, CreateAdminSerializer, ManagerSerializer
+    CarSerializer, AvailableCarsRequestSerializer, CreateAdminSerializer, ManagerSerializer,
+    RateSerializer, ChatMessageSerializer, ChatSerializer
 )
 
 utc = pytz.timezone(settings.TIME_ZONE)
@@ -842,3 +845,75 @@ class GoogleCallbackView(APIView):
             },
             "tokens": tokens
         }, status=status.HTTP_200_OK)
+    
+
+class CreateRateView(APIView):
+    permission_class = [IsAuthenticated]
+
+    @swagger_auto_schema(request_body=RateSerializer, tags = ['Rate'])
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        serializer = RateSerializer(data = request.data, user = user)
+        if serializer.is_valid():
+            serializer.save()
+            return Response({
+                "Message":"Komentariyangiz uchun raxmat",
+                "data":serializer.data,
+                "status":status.HTTP_201_CREATED
+            })
+        else:
+            return Response({
+                "Message":"Bergan ma'lumotlaringiz yetarli emas",
+                "status":status.HTTP_203_NON_AUTHORITATIVE_INFORMATION
+            })
+        
+    @swagger_auto_schema(tags = "Rate")
+    def get_all(self, request, *args, **kwargs):
+        user = request.user
+        comments = Rate.objects.filter(user = user)
+        if comments.is_exists():
+            serializer = RateSerializer(comments, many = True)
+            return Response({
+                "Message":"Sizning qoldizgan sharhlaring",
+                "data":serializer.data,
+                "status":status.HTTP_200_OK
+            })
+        else:
+            return Response({
+                "Message":"Hozircha siz sharh yaratmagansiz",
+                "status":status.HTTP_200_OK
+            })
+        
+
+class ChatViewSet(viewsets.ModelViewSet):
+    queryset = Chat.objects.all()
+    serializer_class = ChatSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:  # admin/support manager
+            return Chat.objects.all()
+        return Chat.objects.filter(user=user)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class ChatMessageViewSet(viewsets.ModelViewSet):
+    queryset = ChatMessage.objects.all()
+    serializer_class = ChatMessageSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:  # admin/support manager
+            return ChatMessage.objects.all()
+        return ChatMessage.objects.filter(sender=user) | ChatMessage.objects.filter(chat__user=user)
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        chat = serializer.validated_data['chat']
+        if not user.is_staff and chat.user != user:
+            raise PermissionError("Siz bu chatga yozish huquqiga ega emassiz.")
+        serializer.save(sender=user)
