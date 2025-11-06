@@ -1,5 +1,6 @@
 from ast import mod
 from django.db import models
+from django.db.models import manager
 from django.utils import timezone
 from django.core.validators import RegexValidator
 from django.contrib.auth.models import AbstractUser, BaseUserManager
@@ -351,3 +352,69 @@ class Order(models.Model):
         return f"{self.diedline} da {self.driver.full_name}"
 
 
+class Rate(models.Model):
+    user = models.ForeignKey('User.User', on_delete = models.CASCADE)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='rates_company')
+    manager = models.ForeignKey(Manager, on_delete = models.CASCADE, related_name='rates_manager')
+    rate_manager = models.IntegerField()
+    rate_company = models.IntegerField()
+    comment = models.TextField(null = True, blank = True)
+    created_at = models.DateField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Rate"
+        verbose_name_plural = "Rates"
+        permissions = [
+            ("can_view_company_rates", "Can view company rates"),
+            ("can_view_manager_rates", "Can view manager rates"),
+            ("can_manage_rates", "Can manage rates"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name} - {self.company.name} - {self.manager.user.full_name}"
+    
+    def calculate_rate_company(self):
+        pass
+
+    def calculate_rate_manager(self):
+        pass
+
+
+class Chat(models.Model):
+    user = models.ForeignKey('User.User', on_delete = models.CASCADE)
+    manager = models.ForeignKey(Manager, on_delete = models.CASCADE, related_name='chats')
+    message = models.TextField()
+    created_at = models.DateField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Chat"
+        verbose_name_plural = "Chats"
+        permissions = [
+            ("can_view_company_chats", "Can view company chats"),   
+            ("can_view_manager_chats", "Can view manager chats"),
+            ("can_manage_chats", "Can manage chats"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name} - {self.manager.user.full_name}"
+
+
+class Notification(models.Model):
+    user = models.ForeignKey('User.User', on_delete = models.CASCADE)
+    manager = models.ForeignKey(Manager, on_delete = models.CASCADE, related_name='notifications')
+    title = models.TextField()
+    message = models.TextField()
+    is_read = models.BooleanField(default = False)
+    created_at = models.DateField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Notification"
+        verbose_name_plural = "Notifications"
+        permissions = [
+            ("can_view_company_notifications", "Can view company notifications"),  
+            ("can_view_manager_notifications", "Can view manager notifications"),
+            ("can_manage_notifications", "Can manage notifications"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name} - {self.manager.user.full_name}"
