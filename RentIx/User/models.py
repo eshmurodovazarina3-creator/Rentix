@@ -328,6 +328,7 @@ class Car(models.Model):
     
 
 class Order(models.Model):
+    user = models.ForeignKey('User.User', on_delete = models.CASCADE)
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='orders')
     driver = models.ForeignKey('User.User', on_delete = models.CASCADE)
     manager = models.ForeignKey(Manager, on_delete = models.SET_NULL, null=True, blank=True)

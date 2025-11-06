@@ -304,9 +304,24 @@ class CreateOrderView(APIView):
                 "error": serializer.errors,
                 "status": status.HTTP_408_REQUEST_TIMEOUT
             })
+
+
+class GetOwnAllOrderView(APIView):
+    permission_class = [IsAuthenticated]
+    
+    @swagger_auto_schema(tags = ["Order"])
+    def get_all(self, request, *args, **kwargs):
+        order = Order.objects.filter(user = request.user)
+        serializer = OderSerializer(order, many = True)
+        return Response({
+            "orders":serializer.data,   
+            "status":status.HTTP_200_OK
+        })
         
 
 class OrderChangeView(APIView):
+    permission_class = [IsAuthenticated]
+
     @swagger_auto_schema(request_body = OderSerializer, tags = ["Order"])
     def patch(self, request, pk, *args, **kwargs):
         order = Order.objects.filter(id = pk)
@@ -388,6 +403,96 @@ class CarCreateView(APIView):
                     "message":"Sizda bunday ruxsat yo'q",
                     'status':status.HTTP_400_BAD_REQUEST
                 })
+
+
+class GetAllCarView(APIView):
+    @swagger_auto_schema(tags = ["Car"])
+    def get_all(self, request, *args, **kwargs):
+        car = Car.objects.all()
+        serializer = CarSerializer(car, many = True)
+        return Response({
+            "cars":serializer.data,
+            "status":status.HTTP_200_OK
+        })
+
+
+class CarCRUDView(APIView):
+    permission_class = [IsAuthenticated]
+
+    @swagger_auto_schema(tags = ["Car"])
+    def get(self, request, pk, *args, **kwargs):
+        user = request.user
+        if user.role == "admin" or user.role == "manager":
+            car = Car.objects.filter(id = pk)
+            if car.exists():
+                serializer = CarSerializer(car)
+                return Response({
+                    "car":serializer.data,
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response({
+                    "Message":"Bunday mashina topilmadi",
+                    "status":status.HTTP_404_NOT_FOUND
+                })
+        else:
+            return Response({
+                "Message":"Sizda bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+        
+    @swagger_auto_schema(request_body = CarSerializer, tags = ["Car"])
+    def patch(self, request, pk, *args, **kwargs):
+        user = request.user
+        if user.role == "admin" or user.role == "manager":
+            car = Car.objects.filter(id = pk)
+            if car.exists():
+                serializer = CarSerializer(instanse = car, data = request.data, partial = True)
+                if serializer.is_valid():
+                    serializer.save()
+                    return Response({
+                        "Message":"Mashina muvafaqiyatli o'zgartirildi",
+                        "data":serializer.data,
+                        "status":status.HTTP_200_OK
+                    })
+                else:
+                    return Response({
+                        "Message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
+                        "error":serializer.errors,
+                        "status":status.HTTP_400_BAD_REQUEST
+                    })
+            else:
+                return Response({
+                    "Message":"Bunday mashina topilmadi",
+                    "status":status.HTTP_404_NOT_FOUND
+                })
+        else:
+            return Response({
+                "Message":"Sizda bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
+        
+    @swagger_auto_schema(request_body = CarSerializer, tags = ["Car"])
+    def delete(self, request, pk, *args, **kwargs):
+        user = request.user
+        if user.role == "admin" or user.role == "manager":
+            car = Car.objects.filter(id = pk)
+            if car.exists():
+                car.delete()
+                return Response({
+                    "Message":"Mashina muvafaqiyatli o'chirildi",
+                    "status":status.HTTP_200_OK
+                })
+            else:
+                return Response({
+                    "Message":"Bunday mashina topilmadi",
+                        "status":status.HTTP_404_NOT_FOUND
+                    })
+        else:
+            return Response({
+                "Message":"Sizda bunday ruxsat yo'q",
+                "status":status.HTTP_400_BAD_REQUEST
+            })
         
 
 def get_available_cars(start_time, end_time):
