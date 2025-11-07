@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.utils.dateparse import parse_datetime
 from datetime import timedelta, datetime
 from .models import (
-    User, Company, Manager, Image, Car, Order, ValidatedCode, Verification,
+    User, Company, CompanyWorkDay, Manager, Image, Car, Order, ValidatedCode, Verification,
     Rate, Chat, ChatMessage, Notification
 )
 
@@ -35,6 +35,20 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('phone', 'code', 'full_name', 'tg_nick')
+
+
+class CompanyWorkDaySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CompanyWorkDay
+        fields = ["id", "day", "start_time", "end_time", "is_working", "is_24_7"]
+
+
+class CompanySerializer(serializers.ModelSerializer):
+    work_days = CompanyWorkDaySerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Company
+        fields = ["id", "name", "owner", "created_at", "work_days"]
 
 
 class OrderPage(serializers.ModelSerializer):

@@ -161,6 +161,37 @@ class Company(models.Model):
 
     def __str__(self):
         return self.name
+    
+
+# Har bir kompaniya uchun haftalik ish jadvali
+class CompanyWorkDay(models.Model):
+    DAYS = [
+        ("mon", "Dushanba"),
+        ("tue", "Seshanba"),
+        ("wed", "Chorshanba"),
+        ("thu", "Payshanba"),
+        ("fri", "Juma"),
+        ("sat", "Shanba"),
+        ("sun", "Yakshanba"),
+    ]
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="work_days")
+    day = models.CharField(max_length=10, choices=DAYS)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    is_working = models.BooleanField(default=True)
+    is_24_7 = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "Company Work Day"
+        verbose_name_plural = "Company Work Days"
+        unique_together = ("company", "day")
+
+    def __str__(self):
+        if self.is_24_7:
+            return f"{self.company.name} — {self.get_day_display()}: 24/7"
+        if not self.is_working:
+            return f"{self.company.name} — {self.get_day_display()}: Dam olish"
+        return f"{self.company.name} — {self.get_day_display()}: {self.start_time}–{self.end_time}"
 
 
 class User(AbstractUser):
@@ -205,7 +236,7 @@ class User(AbstractUser):
         verbose_name='user permissions'
     )
     objects = UserManager()
-    REQUIRED_FIELDS = []
+    REQUIRED_FIELDS = ["phone"]
 
     class Meta:
         verbose_name = "User"
@@ -331,10 +362,10 @@ class Car(models.Model):
     
 
 class Order(models.Model):
-    user = models.ForeignKey('User.User', on_delete = models.CASCADE)
+    user = models.ForeignKey('User.User', on_delete = models.CASCADE, related_name = "order_user")
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='orders')
-    driver = models.ForeignKey('User.User', on_delete = models.CASCADE)
-    manager = models.ForeignKey(Manager, on_delete = models.SET_NULL, null=True, blank=True)
+    driver = models.BooleanField(default = False)
+    manager = models.ForeignKey(Manager, on_delete = models.SET_NULL, null=True, blank=True, related_name = "order_manager")
     car = models.ForeignKey(Car, on_delete = models.CASCADE)
     start_time = models.DateTimeField(default=timezone.now)  # e.g. 2026-10-10 12:00
     end_time = models.DateTimeField(default=timezone.now)    # e.g. 2026-10-12 15:00
@@ -465,3 +496,5 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.user.full_name} - {self.manager.user.full_name}"
+
+# Keyinchalik Driver ham qo'shiladi hozircha kkmas bu

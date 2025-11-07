@@ -38,7 +38,7 @@ GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI")
 # If using python-social-auth, map to its expected setting names too
 SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = GOOGLE_CLIENT_ID
 SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = GOOGLE_CLIENT_SECRET
-
+SITE_ID = 1
 
 # Application definition
 
@@ -67,6 +67,12 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+    ],
+}
 
 
 AUTHENTICATION_BACKENDS = (
@@ -122,7 +128,7 @@ CHANNEL_LAYERS = {
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'Rentix',      # Replace with your actual DB name
+        'NAME': 'RentIx',      # Replace with your actual DB name
         'USER': 'postgres',      # Replace with your PostgreSQL username
         'PASSWORD': '0200',  # Replace with your PostgreSQL password
         'HOST': 'localhost',               # Or your database host, e.g. '127.0.0.1' or a remote server
@@ -175,6 +181,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # CORS/CSRF for frontend
 # In development, you can allow all origins. For production, restrict to known domains.
 CORS_ALLOW_ALL_ORIGINS = True
+CSRF_COOKIE_SECURE = False
 CSRF_TRUSTED_ORIGINS = [
     'http://localhost:8000',
     'http://127.0.0.1:8000',

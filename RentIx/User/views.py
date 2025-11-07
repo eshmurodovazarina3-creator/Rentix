@@ -10,8 +10,11 @@ from random import randint
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework.permissions import AllowAny, IsAuthenticated
 import pytz
+from .utils import is_within_work_hours
+from django.utils import timezone
 import datetime as d
 from django.conf import settings
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from datetime import timedelta
 from django.utils.dateparse import parse_datetime
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
@@ -19,12 +22,13 @@ from django.utils.translation import gettext_lazy as _
 
 from .models import (
     User, Company, Manager, Image, Car, Order, ValidatedCode, Verification, Rate,
-    ChatMessage, Chat, Notification
+    ChatMessage, Chat, Notification, CompanyWorkDay
 )
 from .serializers import (
     PhoneSerializer, SMSCodeSerializer, Validateser, RegisterSerializer, OrderPage, OderSerializer,
     CarSerializer, AvailableCarsRequestSerializer, CreateAdminSerializer, ManagerSerializer,
-    RateSerializer, ChatMessageSerializer, ChatSerializer, NotificationSerializer
+    RateSerializer, ChatMessageSerializer, ChatSerializer, NotificationSerializer,
+    OderSerializer, CompanyWorkDaySerializer
 )
 
 utc = pytz.timezone(settings.TIME_ZONE)
@@ -291,23 +295,26 @@ class OrderPageView(APIView):
             })
 
 
-class CreateOrderView(APIView):
-    @swagger_auto_schema(request_body = OderSerializer, tags = ["Order"])
-    def post(self, request, *args, **kwargs):
-        serializer = OderSerializer(data = request.data)
+class OrderCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @swagger_auto_schema(request_body=OderSerializer, tags=["Order"])
+    def post(self, request):
+        serializer = OderSerializer(data=request.data)
         if serializer.is_valid():
+            company = serializer.validated_data["company"]
+            start_time = serializer.validated_data["start_time"]
+            end_time = serializer.validated_data["end_time"]
+            if not is_within_work_hours(company, start_time, end_time):
+                return Response({
+                    "detail": "Bu vaqt kompaniya ish soatlariga to‘g‘ri kelmaydi."
+                }, status=status.HTTP_400_BAD_REQUEST)
             serializer.save()
             return Response({
-                "Message":"Buyurtma muvafaqiyatli yaratildi",
-                "data": serializer.data,
-                "status": status.HTTP_200_OK
-            })
-        else:
-            return Response({
-                "Message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
-                "error": serializer.errors,
-                "status": status.HTTP_408_REQUEST_TIMEOUT
-            })
+                "message": "Buyurtma muvaffaqiyatli yaratildi.",
+                "data": serializer.data
+            }, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class GetOwnAllOrderView(APIView):
@@ -547,29 +554,16 @@ class AvailableCarsView(APIView):
 class CreateAdminView(APIView):
     permission_class = [IsAuthenticated]
 
-    @swagger_auto_schema(request_body=CreateAdminSerializer, tags = ["Admin"])
-    def post(self, request, *args, **kwargs):
+    @swagger_auto_schema(request_body=CompanyWorkDaySerializer, tags=["Admin"])
+    def post(self, request, company_id):
         user = request.user
-        if user.role == "superadmin":
-            serializer = CreateAdminSerializer(data = request.data)
-            if serializer.is_valid():
-                serializer.save()
-                return Response({
-                    "Message":"Admin muvafaqiyatli yaratildi",
-                    "data":serializer.data,
-                    "status":status.HTTP_200_OK
-                })
-            else:
-                return Response ({
-                    'error':serializer.errors,
-                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
-                    'status':status.HTTP_400_BAD_REQUEST
-                })
-        else:
-            return Response ({
-                    "message":"Sizda bunday ruxsat yo'q",
-                    'status':status.HTTP_400_BAD_REQUEST
-                })
+        if user.role not in ["admin", "superadmin"]:
+            return Response({"detail": "Ruxsat yo‘q."}, status=403)
+        serializer = CompanyWorkDaySerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(company_id=company_id)
+            return Response(serializer.data, status=201)
+        return Response(serializer.errors, status=400)
 
 
 class AdminCRUDView(APIView):
@@ -579,9 +573,9 @@ class AdminCRUDView(APIView):
     def get(self, request, pk, *args, **kwargs):
         user = request.user
         if user.role == "superadmin":
-            admin = Company.objects.filter(id = pk)
-            if admin.exists():
-                serializer = CreateAdminSerializer(admin)
+            work_days = CompanyWorkDay.objects.filter(company_id=pk)
+            if work_days.exists():
+                serializer = CompanyWorkDaySerializer(work_days, many=True)
                 return Response({
                     "Admin":serializer.data,
                     "status":status.HTTP_200_OK
@@ -887,13 +881,20 @@ class CreateRateView(APIView):
         
 
 class ChatViewSet(viewsets.ModelViewSet):
-    queryset = Chat.objects.all()
+    """
+    ViewSet for user chats. 
+    Admins can see all chats, regular users only see their own.
+    """
     serializer_class = ChatSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff:  # admin/support manager
+
+        if getattr(self, 'swagger_fake_view', False) or not user.is_authenticated:
+            return Chat.objects.none()
+
+        if user.is_staff or user.is_superuser:
             return Chat.objects.all()
         return Chat.objects.filter(user=user)
 
@@ -902,37 +903,50 @@ class ChatViewSet(viewsets.ModelViewSet):
 
 
 class ChatMessageViewSet(viewsets.ModelViewSet):
-    queryset = ChatMessage.objects.all()
+    """
+    ViewSet for chat messages.
+    Admins can see all messages, users see only their own chats.
+    """
     serializer_class = ChatMessageSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff:  # admin/support manager
+
+        if getattr(self, 'swagger_fake_view', False) or not user.is_authenticated:
+            return ChatMessage.objects.none()
+
+        if user.is_staff or user.is_superuser:
             return ChatMessage.objects.all()
+
         return ChatMessage.objects.filter(sender=user) | ChatMessage.objects.filter(chat__user=user)
 
     def perform_create(self, serializer):
         user = self.request.user
         chat = serializer.validated_data['chat']
+
         if not user.is_staff and chat.user != user:
             raise PermissionError("Siz bu chatga yozish huquqiga ega emassiz.")
+
         serializer.save(sender=user)
 
 
 class NotificationViewSet(viewsets.ModelViewSet):
     """
-    API for listing, reading, creating and marking notifications as read.
+    API for listing, creating, and marking notifications as read.
+    Admins see all, users see their own.
     """
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        # Superadmins can view all
+
+        if getattr(self, 'swagger_fake_view', False) or not user.is_authenticated:
+            return Notification.objects.none()
+
         if user.is_staff or user.is_superuser:
             return Notification.objects.all().order_by('-created_at')
-        # Normal user/manager only their notifications
         return Notification.objects.filter(user=user).order_by('-created_at')
 
     def perform_create(self, serializer):
