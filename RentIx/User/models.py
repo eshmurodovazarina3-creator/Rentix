@@ -236,7 +236,8 @@ class User(AbstractUser):
         verbose_name='user permissions'
     )
     objects = UserManager()
-    REQUIRED_FIELDS = ["phone"]
+    USERNAME_FIELD = 'phone'
+    REQUIRED_FIELDS = []
 
     class Meta:
         verbose_name = "User"
@@ -320,7 +321,7 @@ class Manager(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user.name} | {self.company}"
+        return f"{self.user.full_name} | {self.company}"
     
 
 class Image(models.Model):

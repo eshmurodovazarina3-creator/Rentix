@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext_lazy as _
 from datetime import timedelta, datetime
 from .models import (
     User, Company, CompanyWorkDay, Manager, Image, Car, Order, ValidatedCode, Verification,
@@ -34,7 +35,7 @@ class Validateser(serializers.ModelSerializer):
 class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('phone', 'code', 'full_name', 'tg_nick')
+        fields = ('phone', 'code', 'full_name', 'tg_nick', 'telegram_id')
 
 
 class CompanyWorkDaySerializer(serializers.ModelSerializer):
@@ -153,3 +154,27 @@ class NotificationSerializer(serializers.ModelSerializer):
         fields = ['id', 'user', 'user_name', 'manager', 'manager_name',
                   'title', 'message', 'is_read', 'created_at']
         read_only_fields = ['id', 'created_at', 'user_name', 'manager_name']
+
+
+class UserTokenRequestSerializer(serializers.Serializer):
+    phone = serializers.CharField(max_length=15, required=True)
+    telegram_id = serializers.IntegerField(required=True)
+
+    def validate_phone(self, value):
+        """
+        Telefon raqamini tozalab, faqat raqamlardan iboratligini tekshiradi.
+        """
+        phone = value.strip().replace(' ', '').replace('+', '')
+        if not phone.isdigit():
+            raise serializers.ValidationError(_("Telefon raqami faqat raqamlardan iborat bo'lishi kerak."))
+        if len(phone) < 9:
+            raise serializers.ValidationError(_("Telefon raqami juda qisqa."))
+        return phone
+
+    def validate_telegram_id(self, value):
+        """
+        Telegram ID musbat raqam bo'lishi kerak.
+        """
+        if value <= 0:
+            raise serializers.ValidationError(_("Telegram ID musbat raqam bo'lishi kerak."))
+        return value

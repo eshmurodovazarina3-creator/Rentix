@@ -14,6 +14,7 @@ from .utils import is_within_work_hours
 from django.utils import timezone
 import datetime as d
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from datetime import timedelta
 from django.utils.dateparse import parse_datetime
@@ -28,7 +29,7 @@ from .serializers import (
     PhoneSerializer, SMSCodeSerializer, Validateser, RegisterSerializer, OrderPage, OderSerializer,
     CarSerializer, AvailableCarsRequestSerializer, CreateAdminSerializer, ManagerSerializer,
     RateSerializer, ChatMessageSerializer, ChatSerializer, NotificationSerializer,
-    OderSerializer, CompanyWorkDaySerializer
+    OderSerializer, CompanyWorkDaySerializer, UserTokenRequestSerializer
 )
 
 utc = pytz.timezone(settings.TIME_ZONE)
@@ -190,34 +191,80 @@ class ValidatedcodeView(APIView):
             
 
 class RegisterView(APIView):
+    serializer_class = RegisterSerializer
+
     @swagger_auto_schema(tags=['Register'], request_body=RegisterSerializer)
     def post(self, request, *args, **kwargs):
-        serializer = RegisterSerializer(data=request.data)
-        user = User.objects.filter(id=request.data['user'])
-        if user.exists():
-            if serializer.is_valid():
-                serializer.save()
-                access_token = AccessToken().for_user(user)
-                refresh_token = RefreshToken().for_user(user)
-                return Response({
-                    "Message":"Muvafaqqiyatli ro'yhatdan o'tdingiz",
-                    "status":status.HTTP_200_OK,
-                    "broker":serializer.data,
-                    "access": str(access_token),
-                    "refresh": str(refresh_token),
-                    "phone": str(user.phone),
-                })
-            else:
-                return Response({
-                "Message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
-                "error": serializer.errors,
-                "status": status.HTTP_408_REQUEST_TIMEOUT
-            })
-        else:
+        serializer = self.serializer_class(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        phone = serializer.validated_data.get('phone')
+        code = serializer.validated_data.get('code')
+        full_name = serializer.validated_data.get('full_name')
+        tg_nick = serializer.validated_data.get('tg_nick')
+        telegram_id = serializer.validated_data.get('telegram_id')
+
+        # ✅ Telefon raqamni normalize qilamiz (bo‘shliq, + belgini olib tashlaymiz)
+        phone = str(phone).strip().replace(' ', '').replace('+', '')
+
+        # ✅ Telegram nick tekshiruvi
+        if tg_nick and not tg_nick.startswith('@'):
             return Response({
-                "Message":"Ushbu telefon raqam sms-kode orqali tasdiqlanmadi",
-                "status": status.HTTP_408_REQUEST_TIMEOUT
-            })
+                "status": False,
+                "detail": _("Telegram nick '@' bilan boshlanishi kerak.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ✅ Telefon raqami SMS orqali tasdiqlanganmi?
+        verify = ValidatedCode.objects.filter(phone__iexact=phone, validated=True)
+        print("✅ ValidatedCode check:", verify)
+        if not verify.exists():
+            return Response({
+                "status": False,
+                "detail": _("Telefon raqami SMS orqali tasdiqlanmagan.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ✅ Agar foydalanuvchi allaqachon mavjud bo‘lsa
+        if User.objects.filter(phone=phone).exists():
+            return Response({
+                "status": False,
+                "detail": _("Bu telefon raqam avval ro'yhatdan o'tgan.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # ✅ Foydalanuvchini yaratamiz
+        try:
+            user_obj = User.objects.create_user(
+                phone=phone,
+                full_name=full_name,
+                tg_nick=tg_nick,
+                code=code,
+                telegram_id = telegram_id,
+                is_phone_verified=True
+            )
+
+            # ✅ JWT tokenlar yaratamiz
+            access_token = AccessToken.for_user(user_obj)
+            refresh_token = RefreshToken.for_user(user_obj)
+
+            return Response({
+                "status": True,
+                "message": _("Muvafaqqiyatli ro'yhatdan o'tdingiz."),
+                "user": {
+                    "phone": user_obj.phone,
+                    "full_name": user_obj.full_name,
+                    "tg_nick": user_obj.tg_nick,
+                },
+                "access": str(access_token),
+                "refresh": str(refresh_token),
+            }, status=status.HTTP_201_CREATED)
+
+        except Exception as e:
+            print(f"❌ Register error: {e}")
+            return Response({
+                "status": False,
+                "detail": _("So'rovingizni bajarishda xatolik yuz berdi."),
+                "error": str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class UserProfilView(APIView):
@@ -957,3 +1004,52 @@ class NotificationViewSet(viewsets.ModelViewSet):
         notif.is_read = True
         notif.save(update_fields=['is_read'])
         return Response({'status': 'notification marked as read'}, status=status.HTTP_200_OK)
+    
+
+class GetUserTokenView(APIView):
+    permission_classes = [AllowAny]
+
+    @swagger_auto_schema(request_body = UserTokenRequestSerializer, tags=['Register'])
+    def post(self, request, *args, **kwargs):
+        phone = request.data.get("phone")
+        telegram_id = request.data.get("telegram_id")
+
+        if not phone or not telegram_id:
+            return Response({
+                "status": False,
+                "detail": _("phone va telegram_id majburiy!")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.filter(phone=phone, telegram_id=telegram_id).first()
+            print(user)
+            print(phone, telegram_id)
+            if not user:
+                return Response({
+                    "status": False,
+                    "detail": _("Bunday foydalanuvchi topilmadi.")
+                }, status=status.HTTP_404_NOT_FOUND)
+            access_token = AccessToken.for_user(user)
+            refresh_token = RefreshToken.for_user(user)
+            return Response({
+                "status": True,
+                "message": _("Foydalanuvchi topildi."),
+                "user": {
+                    "id": user.id,
+                    "phone": user.phone,
+                    "role": user.role,
+                    "full_name": user.full_name,
+                    "telegram_id": user.telegram_id,
+                },
+                "tokens": {
+                    "access": str(access_token),
+                    "refresh": str(refresh_token),
+                }
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            print(f"❌ GetUserTokenView error: {e}")
+            return Response({
+                "status": False,
+                "detail": _("So'rovni bajarishda xatolik yuz berdi."),
+                "error": str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

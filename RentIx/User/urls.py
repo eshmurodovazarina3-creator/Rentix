@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     # Auth & Registration
     PhoneView, CodeView, ValidatedcodeView, RegisterView,
-    GoogleRegisterView, GoogleCallbackView,
+    GoogleRegisterView, GoogleCallbackView,GetUserTokenView,
 
     # User
     UserProfilView,
@@ -37,6 +37,7 @@ urlpatterns = [
     path('code/', CodeView.as_view(), name='code'),
     path('validatedcode/', ValidatedcodeView.as_view(), name='validatedcode'),
     path("user-register/", RegisterView.as_view(), name="register-user"),
+    path('token/', GetUserTokenView.as_view(), name = "get-token"),
 
     # 🔹 User profile
     path("user-profile/<int:pk>/", UserProfilView.as_view(), name="user-profile"),
