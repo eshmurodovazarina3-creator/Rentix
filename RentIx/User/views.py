@@ -599,96 +599,149 @@ class AvailableCarsView(APIView):
 
 
 class CreateAdminView(APIView):
-    permission_class = [IsAuthenticated]
+    permission_classes = [IsAuthenticated]
 
-    @swagger_auto_schema(request_body=CompanyWorkDaySerializer, tags=["Admin"])
-    def post(self, request, company_id):
+    @swagger_auto_schema(tags=["Company (Admin CRUD)"])
+    def get(self, request, pk=None):
         user = request.user
-        if user.role not in ["admin", "superadmin"]:
-            return Response({"detail": "Ruxsat yo‘q."}, status=403)
-        serializer = CompanyWorkDaySerializer(data=request.data)
+        if user.role != "superadmin":
+            return Response({"detail": "Sizga bunday ruxsat yo‘q."}, status=403)
+
+        if pk:
+            company = Company.objects.filter(id=pk).first()
+            if not company:
+                return Response({"detail": "Bunday kompaniya mavjud emas."}, status=404)
+            serializer = CreateAdminSerializer(company)
+        else:
+            companies = Company.objects.all()
+            serializer = CreateAdminSerializer(companies, many=True)
+        return Response(serializer.data)
+
+    @swagger_auto_schema(request_body=CreateAdminSerializer, tags=["Company (Admin CRUD)"])
+    def post(self, request):
+        user = request.user
+        if user.role != "superadmin":
+            return Response({"detail": "Sizga bunday ruxsat yo‘q."}, status=403)
+
+        serializer = CreateAdminSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save(company_id=company_id)
+            serializer.save()
             return Response(serializer.data, status=201)
         return Response(serializer.errors, status=400)
 
+    @swagger_auto_schema(request_body=CreateAdminSerializer, tags=["Company (Admin CRUD)"])
+    def patch(self, request, pk):
+        user = request.user
+        if user.role != "superadmin":
+            return Response({"detail": "Sizga bunday ruxsat yo‘q."}, status=403)
 
-class AdminCRUDView(APIView):
-    permission_class = [IsAuthenticated]
+        company = Company.objects.filter(id=pk).first()
+        if not company:
+            return Response({"detail": "Bunday kompaniya mavjud emas."}, status=404)
 
-    @swagger_auto_schema(tags = ["Admin"])
-    def get(self, request, pk, *args, **kwargs):
+        serializer = CreateAdminSerializer(company, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=400)
+
+    @swagger_auto_schema(tags=["Company (Admin CRUD)"])
+    def delete(self, request, pk):
         user = request.user
-        if user.role == "superadmin":
-            work_days = CompanyWorkDay.objects.filter(company_id=pk)
-            if work_days.exists():
-                serializer = CompanyWorkDaySerializer(work_days, many=True)
-                return Response({
-                    "Admin":serializer.data,
-                    "status":status.HTTP_200_OK
-                })
-            else:
-                return Response({
-                    "Message":"Bunday Admin mavjud emas",
-                    "status":status.HTTP_200_OK
-                })
-        else:
-            return Response({
-                "Message":"Sizga bunday ruxsat yo'q",
-                "status":status.HTTP_400_BAD_REQUEST
-            })
-        
-    @swagger_auto_schema(request_body=CreateAdminSerializer, tags = ["Admin"])
-    def delete(self, request, pk, *args, **kwargs):
+        if user.role != "superadmin":
+            return Response({"detail": "Sizga bunday ruxsat yo‘q."}, status=403)
+
+        company = Company.objects.filter(id=pk).first()
+        if not company:
+            return Response({"detail": "Bunday kompaniya mavjud emas."}, status=404)
+
+        company.delete()
+        return Response({"detail": "Kompaniya o‘chirildi."}, status=200)
+
+
+class CompanyWorkDayCRUDView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @swagger_auto_schema(tags=["WorkDay"])
+    def get(self, request, company_id=None, pk=None):
         user = request.user
+
+        # Superadmin -> hamma kompaniyalar, Admin -> faqat o‘ziniki
         if user.role == "superadmin":
-            admin = Company.objects.filter(id = pk)
-            if admin.exists():
-                admin.delete()
-                return Response({
-                    "Message":"Admin muvafaqiyatli o'chirildi",
-                    "status":status.HTTP_200_OK
-                })
+            if pk:
+                obj = CompanyWorkDay.objects.filter(id=pk).first()
+                if not obj:
+                    return Response({"detail": "Topilmadi"}, status=404)
+                serializer = CompanyWorkDaySerializer(obj)
+            elif company_id:
+                days = CompanyWorkDay.objects.filter(company_id=company_id)
+                serializer = CompanyWorkDaySerializer(days, many=True)
             else:
-                return Response({
-                    "Message":"Bunday Admin mavjud emas",
-                    "status":status.HTTP_200_OK
-                })
+                days = CompanyWorkDay.objects.all()
+                serializer = CompanyWorkDaySerializer(days, many=True)
+        elif user.role == "admin":
+            company = Company.objects.filter(owner=user).first()
+            if not company:
+                return Response({"detail": "Sizda kompaniya yo‘q."}, status=403)
+            days = CompanyWorkDay.objects.filter(company=company)
+            serializer = CompanyWorkDaySerializer(days, many=True)
         else:
-            return Response({
-                "Message":"Sizga bunday ruxsat yo'q",
-                "status":status.HTTP_400_BAD_REQUEST
-            })
-        
-    @swagger_auto_schema(request_body=CreateAdminSerializer, tags = ["Admin"])
-    def patch(self, request, pk, *args, **kwars):
+            return Response({"detail": "Ruxsat yo‘q."}, status=403)
+
+        return Response(serializer.data)
+
+    @swagger_auto_schema(request_body=CompanyWorkDaySerializer, tags=["WorkDay"])
+    def post(self, request, company_id=None):
         user = request.user
-        if user.role == "superadmin":
-            admin = Company.objects.filter(id = pk)
-            if admin.exists():
-                serializer = CreateAdminSerializer(instanse = admin, data = request.data, partial = True)
-                if serializer.is_valid():
-                    serializer.save()
-                    return Response({
-                        "Message":"Admin muvafaqiyatli o'zgartirildi",
-                        "status":status.HTTP_200_OK
-                    })
-                else:
-                    return Response ({
-                    'error':serializer.errors,
-                    "message":"Bizga topshirgan ma'lumotlaringiz yetarli emas",
-                    'status':status.HTTP_400_BAD_REQUEST
-                })
-            else:
-                return Response({
-                    "Message":"Bunday Admin mavjud emas",
-                    "status":status.HTTP_200_OK
-                })
-        else:
-            return Response({
-                "Message":"Sizga bunday ruxsat yo'q",
-                "status":status.HTTP_400_BAD_REQUEST
-            })
+        if user.role not in ["admin", "superadmin"]:
+            return Response({"detail": "Ruxsat yo‘q."}, status=403)
+
+        # faqat superadmin yoki o‘z kompaniyasining admini yaratishi mumkin
+        company = None
+        if user.role == "admin":
+            company = Company.objects.filter(owner=user).first()
+        elif user.role == "superadmin":
+            company = Company.objects.filter(id=company_id).first()
+
+        if not company:
+            return Response({"detail": "Kompaniya topilmadi."}, status=404)
+
+        serializer = CompanyWorkDaySerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(company=company)
+            return Response(serializer.data, status=201)
+        return Response(serializer.errors, status=400)
+
+    @swagger_auto_schema(request_body=CompanyWorkDaySerializer, tags=["WorkDay"])
+    def patch(self, request, pk):
+        user = request.user
+        workday = CompanyWorkDay.objects.filter(id=pk).first()
+        if not workday:
+            return Response({"detail": "Topilmadi."}, status=404)
+
+        # faqat o‘z kompaniyasi bo‘lsa yoki superadmin bo‘lsa
+        if user.role != "superadmin" and workday.company.owner != user:
+            return Response({"detail": "Ruxsat yo‘q."}, status=403)
+
+        serializer = CompanyWorkDaySerializer(workday, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=400)
+
+    @swagger_auto_schema(tags=["WorkDay"])
+    def delete(self, request, pk):
+        user = request.user
+        workday = CompanyWorkDay.objects.filter(id=pk).first()
+        if not workday:
+            return Response({"detail": "Topilmadi."}, status=404)
+
+        if user.role != "superadmin" and workday.company.owner != user:
+            return Response({"detail": "Ruxsat yo‘q."}, status=403)
+
+        workday.delete()
+        return Response({"detail": "O‘chirildi."}, status=200)
+
 
 # manager yaratish ko'rilishi kk va rate ing sistem qo'shilishi kk sharhlar ham
 

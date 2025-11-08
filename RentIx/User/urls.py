@@ -1,5 +1,9 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 from .views import (
     # Auth & Registration
     PhoneView, CodeView, ValidatedcodeView, RegisterView,
@@ -15,7 +19,7 @@ from .views import (
     CarCreateView, AvailableCarsView, GetAllCarView, CarCRUDView,
 
     # Admin & Manager
-    CreateAdminView, AdminCRUDView, CreateManagerView, ManagerCRUDView,
+    CreateAdminView, CompanyWorkDayCRUDView, CreateManagerView, ManagerCRUDView,
 
     # Rate
     CreateRateView,
@@ -55,8 +59,10 @@ urlpatterns = [
     path("filter-car/", AvailableCarsView.as_view(), name="filter-car"),
 
     # 🔹 Admin & Manager
-    path('create-admin/<int:company_id>/', CreateAdminView.as_view(), name="create-admin"),
-    path('admin-crud/<int:pk>/', AdminCRUDView.as_view(), name="admin-crud"),
+    path("companies/", CreateAdminView.as_view(), name="create-admin"), 
+    path("companies/<int:pk>/", CreateAdminView.as_view(), name="create-admin"), 
+    path("companies/<int:company_id>/workdays/", CompanyWorkDayCRUDView.as_view(), name="admin-crud"),  # list, create
+    path("workdays/<int:pk>/", CompanyWorkDayCRUDView.as_view(), name="admin-crud"),
     path('create-manager/', CreateManagerView.as_view(), name="create-manager"),
     path('manager-crud/<int:pk>/', ManagerCRUDView.as_view(), name="manager-crud"),
 
@@ -69,4 +75,8 @@ urlpatterns = [
 
     # 🔹 Include router endpoints (Chat, Message, Notification)
     path('', include(router.urls)),
+
+    # Token endpoints
+    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 ]
